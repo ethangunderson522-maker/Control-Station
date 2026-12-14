@@ -6,13 +6,13 @@ It works on any Windows 10/11 PC. Features that need particular hardware (light 
 
 ## Install on a new PC
 
-1. On this repo's **Releases** page, download the latest release's *Source code (zip)* and unzip it.
+1. On this repo's page, click **Code > Download ZIP** and unzip it.
 2. Double-click **Install.bat**.
 
 It installs to `%LOCALAPPDATA%\Control Station`, adds Start menu, Desktop and startup shortcuts, and opens the app.
 
 ## Updates
 
-Each PC checks this repo's latest release a couple of minutes after starting and every 6 hours. A release tagged `v<build>` that is higher than the running build is downloaded, checked, and installed, and the app restarts itself. The old copy is kept in the `backup` folder. Turn this off or check by hand in **Settings > App > Updates**.
+Each PC checks `version.txt` on this repo's `main` branch a couple of minutes after starting and every 6 hours. If it says a higher build than the one running, the new files are downloaded, checked, and installed, and the app restarts itself. The old copy is kept in the `backup` folder. Turn this off or check by hand in **Settings > App > Updates**.
 
-To publish an update: bump `$AppVersion` in `SleepTimer.ps1`, commit, and create a release tagged `v<that number>`.
+To publish an update: bump `$AppVersion` in `SleepTimer.ps1`, put the same number in `version.txt`, and push to `main`.

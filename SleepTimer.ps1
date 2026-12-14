@@ -2,9 +2,9 @@ param([switch]$Tray)
 # Control Station (formerly Sleep Timer) - screen off / sleep timers, routines, monitor brightness, and RGB lights via OpenRGB (Windows)
 # Runs on any Windows PC: hardware features (light ring, OpenRGB lights, DDC/CI or laptop brightness) only show up when the PC has them.
 
-# Build number. A GitHub release tagged v<number> that is higher than this gets installed automatically.
+# Build number. When version.txt on the GitHub repo's main branch says a higher number, that build gets installed automatically.
 $AppVersion = 21
-# GitHub owner/repo that publishes the releases (empty = no automatic updates)
+# GitHub owner/repo that publishes updates (empty = no automatic updates)
 $UpdateRepo = 'ethangunderson522-maker/control-station'
 
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
@@ -2729,8 +2729,8 @@ function Update-Features {
   Show-Customize
 }
 
-# ---------- Updates (GitHub releases) ----------
-# The newest release tagged v<build> is checked a couple of minutes after start and every 6 hours. A higher build is downloaded,
+# ---------- Updates (GitHub) ----------
+# version.txt on the repo's main branch is checked a couple of minutes after start and every 6 hours. A higher build is downloaded,
 # checked that it parses, the old copy goes to backup\, and the app restarts itself on the new file (Restart-IfUpdated).
 $script:updJob = $null
 $script:nextUpdCheck = (Get-Date).AddMinutes(2)
@@ -2745,16 +2745,18 @@ function Invoke-UpdateCheck([switch]$Manual) {
     try {
       [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
       $h = @{ 'User-Agent' = 'ControlStation-Updater' }
-      $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/$repo/releases/latest" -Headers $h -TimeoutSec 20
-      $tag = [string]$rel.tag_name
-      if ($tag -notmatch '^v?(\d+)$') { return "ERR|Latest release '$tag' has no build number" }
+      $base = "https://raw.githubusercontent.com/$repo/main"
+      $txt = [string](Invoke-WebRequest -UseBasicParsing -Uri "$base/version.txt?t=$([DateTime]::UtcNow.Ticks)" -Headers $h -TimeoutSec 20).Content
+      if ($txt.Trim() -notmatch '^(\d+)$') { return "ERR|version.txt on GitHub has no build number" }
       $new = [int]$Matches[1]
       if ($new -le $ver) { return "OK|Up to date" }
       $tmp = Join-Path $env:TEMP "ControlStation-update-$new"
       New-Item -ItemType Directory -Force -Path $tmp | Out-Null
       foreach ($f in @('SleepTimer.ps1', 'ControlStation.ico', 'logo-cs.png')) {
-        Invoke-WebRequest -UseBasicParsing -Uri "https://raw.githubusercontent.com/$repo/$tag/$f" -OutFile (Join-Path $tmp $f) -Headers $h -TimeoutSec 60
+        Invoke-WebRequest -UseBasicParsing -Uri "$base/$f" -OutFile (Join-Path $tmp $f) -Headers $h -TimeoutSec 60
       }
+      # Must parse cleanly and carry the build number it claims (guards against a half-updated download)
+      if ((Get-Content -Raw -LiteralPath (Join-Path $tmp 'SleepTimer.ps1')) -notmatch "(?m)^\`$AppVersion = $new\b") { return "ERR|Build $new download didn't match, kept build $ver" }
       $errs = $null
       [void][System.Management.Automation.Language.Parser]::ParseFile((Join-Path $tmp 'SleepTimer.ps1'), [ref]$null, [ref]$errs)
       if ($errs -and $errs.Count) { return "ERR|Build $new didn't pass its check, kept build $ver ($($errs[0].Message))" }
