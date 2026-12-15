@@ -1,9 +1,11 @@
 # Control Station installer
 # Copies the app to %LOCALAPPDATA%\Control Station, makes Start menu, Desktop and startup shortcuts, and starts it.
 # Run Install.bat (it calls this). Later updates arrive automatically from GitHub releases.
+# Optional: -Dest "C:\some\folder" installs there instead.
+param([string]$Dest = '')
 $ErrorActionPreference = 'Stop'
 $src = $PSScriptRoot
-$dest = Join-Path $env:LOCALAPPDATA 'Control Station'
+$dest = if ($Dest) { $Dest } else { Join-Path $env:LOCALAPPDATA 'Control Station' }
 $files = @('SleepTimer.ps1', 'ControlStation.ico', 'logo-cs.png')
 foreach ($f in $files) {
   if (-not (Test-Path -LiteralPath (Join-Path $src $f))) { Write-Host "$f needs to be in the same folder as this installer."; exit 1 }
