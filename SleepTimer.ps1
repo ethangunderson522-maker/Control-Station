@@ -3,7 +3,7 @@ param([switch]$Tray)
 # Runs on any Windows PC: hardware features (light ring, OpenRGB lights, DDC/CI or laptop brightness) only show up when the PC has them.
 
 # Build number. When version.txt on the GitHub repo's main branch says a higher number, that build gets installed automatically.
-$AppVersion = 22
+$AppVersion = 23
 # GitHub owner/repo that publishes updates (empty = no automatic updates)
 $UpdateRepo = 'ethangunderson522-maker/control-station'
 
@@ -2796,14 +2796,26 @@ function Show-Page([string]$key) {
   if ($key -eq 'displays' -and -not [Ddc]::Busy) { [Ddc]::Rescan(); if ($script:featuresReady) { Show-Library } }
 }
 $script:isFull = $false
+# Full screen = no border, filling the screen's work area, so the taskbar stays reachable.
+# With an auto-hiding taskbar the work area is the whole screen; leave 2 px at the bottom so Windows
+# doesn't treat it as a full-screen app and the taskbar still pops up.
+function Set-FullBounds {
+  $sc = [System.Windows.Forms.Screen]::FromControl($form)
+  $wa = $sc.WorkingArea
+  if ($wa.Height -ge $sc.Bounds.Height) { $wa = New-Object System.Drawing.Rectangle($wa.X, $wa.Y, $wa.Width, ($wa.Height - 2)) }
+  $form.Bounds = $wa
+}
 function Switch-FullScreen {
   if (-not $script:isFull) {
     $script:restoreBounds = $form.Bounds
     $script:restoreState = $form.WindowState
-    $form.FormBorderStyle = 'None'; $form.WindowState = 'Normal'; $form.WindowState = 'Maximized'
+    $form.FormBorderStyle = 'None'; $form.WindowState = 'Normal'
+    $script:fullMin = $form.MinimumSize; $form.MinimumSize = New-Object System.Drawing.Size(0, 0)
+    Set-FullBounds
     $btnFull.Text = 'Exit full screen'; $script:isFull = $true
   } else {
     $form.FormBorderStyle = 'Sizable'; $form.WindowState = 'Normal'
+    if ($script:fullMin) { $form.MinimumSize = $script:fullMin }
     if ($script:restoreBounds) { $form.Bounds = $script:restoreBounds }
     if ($script:restoreState -eq 'Maximized') { $form.WindowState = 'Maximized' }
     $btnFull.Text = 'Full screen'; $script:isFull = $false
@@ -2818,6 +2830,10 @@ $form.add_KeyDown({
 # Opens full screen by default (F11 / Esc / the header button still switch back to a window)
 # ...on the second (non-main) monitor when there is one
 $form.add_Shown({
+  # Small screens (laptops): the minimum and default window size can't be bigger than the screen
+  $wa0 = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+  $form.MinimumSize = New-Object System.Drawing.Size(([math]::Min($form.MinimumSize.Width, $wa0.Width - 40)), ([math]::Min($form.MinimumSize.Height, $wa0.Height - 40)))
+  if ($form.Width -gt $wa0.Width -or $form.Height -gt $wa0.Height) { $form.Size = New-Object System.Drawing.Size(([math]::Min($form.Width, $wa0.Width)), ([math]::Min($form.Height, $wa0.Height))) }
   $sec = @([System.Windows.Forms.Screen]::AllScreens | Where-Object { -not $_.Primary }) | Select-Object -First 1
   if ($sec) {
     $wa = $sec.WorkingArea
@@ -2901,7 +2917,7 @@ $trayIcon.Text = $AppName
 $trayIcon.Visible = $true
 function Show-Main {
   $form.Show()
-  if ($form.WindowState -eq 'Minimized') { $form.WindowState = $(if ($script:isFull) { 'Maximized' } else { 'Normal' }) }
+  if ($form.WindowState -eq 'Minimized') { $form.WindowState = 'Normal'; if ($script:isFull) { Set-FullBounds } }
   $form.TopMost = $true; $form.Activate(); $form.TopMost = $false
 }
 $menu = New-Object System.Windows.Forms.ContextMenuStrip
