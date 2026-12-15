@@ -3,7 +3,7 @@ param([switch]$Tray)
 # Runs on any Windows PC: hardware features (light ring, OpenRGB lights, DDC/CI or laptop brightness) only show up when the PC has them.
 
 # Build number. When version.txt on the GitHub repo's main branch says a higher number, that build gets installed automatically.
-$AppVersion = 23
+$AppVersion = 24
 # GitHub owner/repo that publishes updates (empty = no automatic updates)
 $UpdateRepo = 'ethangunderson522-maker/control-station'
 
@@ -2746,7 +2746,11 @@ function Invoke-UpdateCheck([switch]$Manual) {
     try {
       [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
       $h = @{ 'User-Agent' = 'ControlStation-Updater' }
-      $base = "https://raw.githubusercontent.com/$repo/main"
+      # Read files at main's newest commit: plain raw links to main can be up to 5 minutes stale
+      $sha = ''
+      try { $sha = ([string](Invoke-WebRequest -UseBasicParsing -Uri "https://api.github.com/repos/$repo/commits/main" -Headers @{ 'User-Agent' = 'ControlStation-Updater'; Accept = 'application/vnd.github.sha' } -TimeoutSec 20).Content).Trim() } catch {}
+      if ($sha -notmatch '^[0-9a-f]{40}$') { $sha = 'main' }
+      $base = "https://raw.githubusercontent.com/$repo/$sha"
       $txt = [string](Invoke-WebRequest -UseBasicParsing -Uri "$base/version.txt?t=$([DateTime]::UtcNow.Ticks)" -Headers $h -TimeoutSec 20).Content
       if ($txt.Trim() -notmatch '^(\d+)$') { return "ERR|version.txt on GitHub has no build number" }
       $new = [int]$Matches[1]
