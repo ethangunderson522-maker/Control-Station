@@ -3,7 +3,7 @@ param([switch]$Tray)
 # Runs on any Windows PC: hardware features (light ring, OpenRGB lights, DDC/CI or laptop brightness) only show up when the PC has them.
 
 # Build number. When version.txt on the GitHub repo's main branch says a higher number, that build gets installed automatically.
-$AppVersion = 21
+$AppVersion = 22
 # GitHub owner/repo that publishes updates (empty = no automatic updates)
 $UpdateRepo = 'ethangunderson522-maker/control-station'
 
@@ -587,6 +587,7 @@ public static class Ddc {
 
   static void Read(DdcMon m) {
     if (m.Wmi) { WmiRead(m); return; }
+    if (WmiRead(m)) return;   // a laptop's built-in screen: Windows brightness first
     uint cur, max, min;
     for (int t = 0; t < 3; t++) {
       if (GetVCPFeatureAndVCPFeatureReply(m.Handle, 0x10, IntPtr.Zero, out cur, out max) && max > 0) {
@@ -940,7 +941,7 @@ function Write-ErrLog {
   $Error.Clear()
 }
 trap { Write-ErrLog; continue }
-try { if ((Get-Item -LiteralPath $script:logPath -ErrorAction Stop).Length -gt 200KB) { Remove-Item -LiteralPath $script:logPath } } catch {}
+if ((Test-Path -LiteralPath $script:logPath) -and (Get-Item -LiteralPath $script:logPath).Length -gt 200KB) { Remove-Item -LiteralPath $script:logPath }
 Write-Log "started (tray=$Tray)"
 
 # =================== Settings ===================
@@ -1956,7 +1957,7 @@ $flowLib.BackColor = $TH.Card; $flowLib.AutoScroll = $true; $flowLib.FlowDirecti
 [void](Place $cardLib $flowLib 20 76 400 260)
 $cardLib.add_Resize({
   $flowLib.Size = New-Object System.Drawing.Size(($cardLib.Width - 38), ([math]::Max(60, $cardLib.Height - 90)))
-  Update-LibRowWidths
+  if ($script:featuresReady) { Update-LibRowWidths }
 })
 $gridDisplays.Controls.Add($cardLib, 0, 1)
 function New-LibHeading([string]$text) {
@@ -2069,7 +2070,7 @@ function Get-MonitorNames {
   $active = @()
   try {
     foreach ($m in @(Get-CimInstance -Namespace root\wmi -ClassName WmiMonitorID -ErrorAction Stop)) {
-      $name = (($m.UserFriendlyName | Where-Object { $_ -ne 0 } | ForEach-Object { [char]$_ }) -join '').Trim()
+      $name = (($m.UserFriendlyName | Where-Object { $_ -ge 32 -and $_ -lt 127 } | ForEach-Object { [char]$_ }) -join '').Trim()
       $key = ($m.InstanceName -replace '_\d+$', '').ToUpper()
       $map[$key] = $name
       if ($m.Active) {
@@ -2595,7 +2596,7 @@ $flowCust.BackColor = $TH.Card; $flowCust.AutoScroll = $true; $flowCust.FlowDire
 [void](Place $cardCust $flowCust 20 76 400 400)
 $cardCust.add_Resize({
   $flowCust.Size = New-Object System.Drawing.Size(($cardCust.Width - 38), ([math]::Max(60, $cardCust.Height - 90)))
-  Update-CustRowWidths
+  if ($script:featuresReady) { Update-CustRowWidths }
 })
 $gridSettings.Controls.Add($cardCust, 2, 0)
 function Update-CustRowWidths {
